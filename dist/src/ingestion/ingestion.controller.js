@@ -34,6 +34,11 @@ let IngestionController = class IngestionController {
         const topic = context.getTopic();
         await this.redisService.addToStream(data, topic);
     }
+    async handleRs485Telemetry(data, context) {
+        const topic = context.getTopic();
+        console.log(`[Ingestion] RS485 data received on ${topic}`);
+        await this.redisService.addToStream(data, topic);
+    }
     async getDevices() {
         const devices = await this.prismaService.device.findMany({
             orderBy: { createdAt: 'desc' }
@@ -94,6 +99,14 @@ __decorate([
     __metadata("design:paramtypes", [Object, microservices_1.MqttContext]),
     __metadata("design:returntype", Promise)
 ], IngestionController.prototype, "handleTelemetry", null);
+__decorate([
+    (0, microservices_1.MessagePattern)('vatio/+/rs485'),
+    __param(0, (0, microservices_1.Payload)()),
+    __param(1, (0, microservices_1.Ctx)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, microservices_1.MqttContext]),
+    __metadata("design:returntype", Promise)
+], IngestionController.prototype, "handleRs485Telemetry", null);
 __decorate([
     (0, common_1.Get)('devices'),
     __metadata("design:type", Function),

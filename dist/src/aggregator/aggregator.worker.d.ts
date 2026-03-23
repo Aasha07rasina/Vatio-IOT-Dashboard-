@@ -20,7 +20,7 @@ export declare class AggregatorWorker implements OnModuleInit, OnModuleDestroy {
     onModuleDestroy(): void;
     private setupConsumerGroup;
     private startConsumerLoop;
-    private parseHardwareString;
+    private parsePayload;
     private bufferData;
     private startAggregationFlush;
     private flush;

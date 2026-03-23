@@ -69,10 +69,14 @@ let AggregatorWorker = AggregatorWorker_1 = class AggregatorWorker {
                                 const payload = fields[dataIdx + 1];
                                 const topic = topicIdx !== -1 ? fields[topicIdx + 1] : '';
                                 try {
-                                    const data = this.parseHardwareString(payload);
+                                    const data = this.parsePayload(payload);
                                     if (data) {
-                                        let deviceId = topic.split('/').pop();
-                                        if (topic === 'Meter_Reading' || topic === 'test/Meter_Reading' || !deviceId) {
+                                        let deviceId = 'NEWDEV_01';
+                                        const topicParts = topic.split('/');
+                                        if (topicParts.length >= 2 && topicParts[0] === 'vatio') {
+                                            deviceId = topicParts[1];
+                                        }
+                                        else if (topic === 'Meter_Reading' || topic === 'test/Meter_Reading') {
                                             deviceId = 'NEWDEV_01';
                                         }
                                         data.deviceId = deviceId;
@@ -80,7 +84,7 @@ let AggregatorWorker = AggregatorWorker_1 = class AggregatorWorker {
                                     }
                                 }
                                 catch (e) {
-                                    this.logger.warn(`Failed to parse hardware payload: ${payload}`);
+                                    this.logger.warn(`Failed to parse hardware payload: ${payload} -> ${e.message}`);
                                 }
                             }
                             await this.redisService.getClient().xack(this.streamName, this.groupName, id);
@@ -94,13 +98,34 @@ let AggregatorWorker = AggregatorWorker_1 = class AggregatorWorker {
             }
         }
     }
-    parseHardwareString(payload) {
+    parsePayload(payload) {
+        let clean = payload.trim();
+        if (clean.startsWith('"') && clean.endsWith('"')) {
+            clean = clean.substring(1, clean.length - 1);
+        }
+        try {
+            const json = JSON.parse(clean);
+            if (json && typeof json === 'object' && !Array.isArray(json)) {
+                return {
+                    deviceId: 'unknown',
+                    energy: json.Import_kWh || json.Total_kWh || 0,
+                    voltage: json.V_L1N || 0,
+                    voltageL2: json.V_L2N || 0,
+                    voltageL3: json.V_L3N || 0,
+                    current: json.I_L1 || 0,
+                    currentL2: json.I_L2 || 0,
+                    currentL3: json.I_L3 || 0,
+                    power: json.Total_kW || 0,
+                    frequency: json.Frequency || 50.0,
+                    pf: json.PF_L1 || 0,
+                    temp: 0,
+                };
+            }
+        }
+        catch (_) {
+        }
         const dataMap = {};
         try {
-            let clean = payload.trim();
-            if (clean.startsWith('"') && clean.endsWith('"')) {
-                clean = clean.substring(1, clean.length - 1);
-            }
             clean = clean.replace(/^\[/, '').replace(/\]$/, '').trim();
             const kvs = clean.split(',').map(kv => kv.trim());
             kvs.forEach(kv => {
@@ -111,7 +136,7 @@ let AggregatorWorker = AggregatorWorker_1 = class AggregatorWorker {
             });
         }
         catch (err) {
-            this.logger.error(`Error splitting payload: ${err.message}`);
+            this.logger.error(`Error splitting payload: ${payload} -> ${err.message}`);
             return null;
         }
         const energy = dataMap['0'];
@@ -128,6 +153,7 @@ let AggregatorWorker = AggregatorWorker_1 = class AggregatorWorker {
     bufferData(data) {
         if (!data.deviceId)
             return;
+        this.logger.debug(`Buffering data for device ${data.deviceId}: ${JSON.stringify(data)}`);
         if (!this.aggregationBuffer.has(data.deviceId)) {
             this.aggregationBuffer.set(data.deviceId, []);
         }
@@ -148,6 +174,7 @@ let AggregatorWorker = AggregatorWorker_1 = class AggregatorWorker {
                 await this.persistToDb(aggregated);
                 await this.redisService.setStatus(deviceId, 'online', 15);
                 await this.redisService.getClient().set(`vatio:latest:${deviceId}`, JSON.stringify(aggregated), 'EX', 60);
+                this.logger.log(`Emitting telemetry_update for ${deviceId} via WebSocket`);
                 this.realtimeGateway.sendUpdate(deviceId, aggregated);
             }
             catch (e) {

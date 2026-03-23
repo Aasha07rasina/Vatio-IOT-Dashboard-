@@ -27,6 +27,14 @@ export class IngestionController {
         await this.redisService.addToStream(data, topic);
     }
 
+    // Real hardware devices publish JSON on vatio/{deviceId}/rs485
+    @MessagePattern('vatio/+/rs485')
+    async handleRs485Telemetry(@Payload() data: any, @Ctx() context: MqttContext) {
+        const topic = context.getTopic();
+        console.log(`[Ingestion] RS485 data received on ${topic}`);
+        await this.redisService.addToStream(data, topic);
+    }
+
     @Get('devices')
     async getDevices() {
         const devices = await (this.prismaService as any).device.findMany({

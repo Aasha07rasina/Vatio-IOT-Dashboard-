@@ -8,6 +8,7 @@ export declare class IngestionController {
     handleWifiTelemetry(data: any, context: MqttContext): Promise<void>;
     handle4GTelemetry(data: any, context: MqttContext): Promise<void>;
     handleTelemetry(data: any, context: MqttContext): Promise<void>;
+    handleRs485Telemetry(data: any, context: MqttContext): Promise<void>;
     getDevices(): Promise<any[]>;
     addDevice(data: any): Promise<any>;
     updateDevice(id: string, data: any): Promise<any>;
